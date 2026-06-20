@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -26,13 +26,25 @@ import { useGameStore } from '@/store/gameStore';
 export const CaseSelection = () => {
   const navigate = useNavigate();
   const [selectedCase, setSelectedCase] = useState<Case | null>(null);
-  const [trainingMode, setTrainingMode] = useState<TrainingMode>('solo');
-  const [showTeamSetup, setShowTeamSetup] = useState(false);
+  const storeTrainingMode = useGameStore((state) => state.trainingMode);
+  const storeTeamName = useGameStore((state) => state.teamName);
+  const [trainingMode, setTrainingMode] = useState<TrainingMode>(storeTrainingMode);
+  const [showTeamSetup, setShowTeamSetup] = useState(storeTrainingMode === 'team');
   const [traineeName, setTraineeName] = useState('');
-  const [teamName, setTeamName] = useState('');
+  const [teamName, setTeamName] = useState(storeTeamName);
   const startGame = useGameStore((state) => state.startGame);
   const traineeResults = useGameStore((state) => state.traineeResults);
   const clearTraineeResults = useGameStore((state) => state.clearTraineeResults);
+
+  useEffect(() => {
+    if (storeTrainingMode === 'team') {
+      setTrainingMode('team');
+      setShowTeamSetup(true);
+    }
+    if (storeTeamName) {
+      setTeamName(storeTeamName);
+    }
+  }, [storeTrainingMode, storeTeamName]);
 
   const handleStartGame = (caseData: Case) => {
     if (trainingMode === 'team' && traineeName.trim()) {

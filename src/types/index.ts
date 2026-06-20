@@ -1,6 +1,6 @@
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Urgency = 'low' | 'medium' | 'high';
-export type DispatchTarget = 'driver' | 'maintenance' | 'backup' | 'qa';
+export type DispatchTarget = 'driver' | 'maintenance' | 'backup' | 'qa' | 'none';
 export type ReviewType = 'phone' | 'onsite';
 export type Priority = 'immediate' | 'normal' | 'low';
 export type GameStatus = 'idle' | 'playing' | 'paused' | 'finished';

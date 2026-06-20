@@ -210,7 +210,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const action: PlayerAction = {
       anomalyId,
-      selectedTarget: 'driver',
+      selectedTarget: 'none',
       addedReview: false,
       reviewType: undefined,
       responseTime: anomaly.timeLimit,
@@ -348,6 +348,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   resetGame: () => {
+    const state = get();
+    const preserveTeamName = state.trainingMode === 'team' ? state.teamName : '';
+    const preserveMode = state.trainingMode;
     set({
       currentCase: null,
       anomalies: [],
@@ -364,6 +367,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       anomalyTimers: {},
       feedbackState: null,
       traineeName: '',
+      teamName: preserveTeamName,
+      trainingMode: preserveMode,
     });
   },
 
@@ -389,9 +394,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       id: generateId(),
       name: state.traineeName || '匿名学员',
       teamName: state.teamName || undefined,
-      score: state.currentScore,
+      score: JSON.parse(JSON.stringify(state.currentScore)),
       accuracyRate: state.currentScore.correctCount / state.currentScore.totalCount,
-      avgResponseTime: state.currentScore.actions.reduce((sum, a) => sum + a.responseTime, 0) / state.currentScore.actions.length,
+      avgResponseTime: state.currentScore.actions
+        .filter((a) => !a.isTimeout)
+        .reduce((sum, a) => sum + a.responseTime, 0) /
+        Math.max(1, state.currentScore.actions.filter((a) => !a.isTimeout).length),
       errorCategories: [...new Set(errorCategories)],
       caseId: state.currentCase.id,
       completedAt: Date.now(),

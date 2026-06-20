@@ -8,6 +8,14 @@ export const calculateSingleActionScore = (
   const maxAccuracy = 50;
   const maxNormativity = 20;
 
+  if (action.isTimeout) {
+    return {
+      speedPoints: 0,
+      accuracyPoints: 0,
+      normativityPoints: 0,
+    };
+  }
+
   const speedPoints = Math.max(
     0,
     maxSpeed * (1 - action.responseTime / anomaly.timeLimit)

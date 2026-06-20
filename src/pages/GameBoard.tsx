@@ -226,6 +226,16 @@ export const GameBoard = () => {
     reviewType?: ReviewType
   ) => {
     if (!selectedAnomaly) return;
+
+    recordTimelineEvent('dispatch_selected', selectedAnomaly.id, {
+      target,
+    });
+
+    if (addReview) {
+      recordTimelineEvent('review_added', selectedAnomaly.id, {
+        reviewType: reviewType || 'phone',
+      });
+    }
     
     const hasViewedDetails = viewedDetails.current.has(selectedAnomaly.id);
     processAnomaly(

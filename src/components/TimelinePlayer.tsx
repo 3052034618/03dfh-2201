@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Play, 
@@ -75,31 +75,80 @@ export const TimelinePlayer = ({ events, startTime }: TimelinePlayerProps) => {
   const [currentIndex, setCurrentIndex] = useState(events.length - 1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isPlayingRef = useRef(false);
+  const currentIndexRef = useRef(currentIndex);
 
-  const handlePlayPause = () => {
-    if (currentIndex >= events.length - 1) {
-      setCurrentIndex(0);
+  useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-    setIsPlaying(!isPlaying);
-  };
+  }, []);
 
-  const handleReset = () => {
+  useEffect(() => {
+    if (isPlaying) {
+      const baseDelay = 2000;
+      const interval = Math.max(300, baseDelay / playbackSpeed);
+
+      timerRef.current = setInterval(() => {
+        const next = currentIndexRef.current + 1;
+        if (next >= events.length) {
+          setIsPlaying(false);
+          stopTimer();
+          return;
+        }
+        setCurrentIndex(next);
+      }, interval);
+    } else {
+      stopTimer();
+    }
+
+    return () => stopTimer();
+  }, [isPlaying, playbackSpeed, events.length, stopTimer]);
+
+  const handlePlayPause = useCallback(() => {
+    if (!isPlaying) {
+      if (currentIndex >= events.length - 1) {
+        setCurrentIndex(0);
+      }
+      setIsPlaying(true);
+    } else {
+      setIsPlaying(false);
+    }
+  }, [isPlaying, currentIndex, events.length]);
+
+  const handleReset = useCallback(() => {
     setCurrentIndex(0);
     setIsPlaying(false);
-  };
+  }, []);
 
-  const handleSkipForward = () => {
-    setCurrentIndex(Math.min(currentIndex + 1, events.length - 1));
-  };
+  const handleSkipForward = useCallback(() => {
+    setCurrentIndex(Math.min(currentIndexRef.current + 1, events.length - 1));
+    setIsPlaying(false);
+  }, [events.length]);
 
-  const handleSkipBack = () => {
-    setCurrentIndex(Math.max(currentIndex - 1, 0));
-  };
+  const handleSkipBack = useCallback(() => {
+    setCurrentIndex(Math.max(currentIndexRef.current - 1, 0));
+    setIsPlaying(false);
+  }, []);
 
-  const handleEventClick = (index: number) => {
+  const handleEventClick = useCallback((index: number) => {
     setCurrentIndex(index);
     setIsPlaying(false);
-  };
+  }, []);
+
+  const cycleSpeed = useCallback(() => {
+    setPlaybackSpeed((prev) => (prev === 1 ? 2 : prev === 2 ? 3 : 1));
+  }, []);
 
   if (events.length === 0) {
     return (
@@ -167,7 +216,7 @@ export const TimelinePlayer = ({ events, startTime }: TimelinePlayerProps) => {
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={() => setPlaybackSpeed(playbackSpeed === 1 ? 2 : playbackSpeed === 2 ? 3 : 1)}
+            onClick={cycleSpeed}
             className="px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm font-medium transition-colors"
           >
             {playbackSpeed}x
@@ -291,7 +340,7 @@ export const TimelinePlayer = ({ events, startTime }: TimelinePlayerProps) => {
       </div>
 
       <div className="p-3 bg-slate-800/30 border-t border-slate-700">
-        <div className="flex items-center justify-center gap-4 text-xs text-slate-500">
+        <div className="flex items-center justify-center gap-4 text-xs text-slate-500 flex-wrap">
           <div className="flex items-center gap-1">
             <Bell size={12} className="text-blue-400" />
             <span>异常到达</span>
@@ -299,6 +348,14 @@ export const TimelinePlayer = ({ events, startTime }: TimelinePlayerProps) => {
           <div className="flex items-center gap-1">
             <Eye size={12} className="text-cyan-400" />
             <span>查看详情</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Pointer size={12} className="text-purple-400" />
+            <span>选择派单</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Clipboard size={12} className="text-yellow-400" />
+            <span>追加复核</span>
           </div>
           <div className="flex items-center gap-1">
             <CheckCircle size={12} className="text-green-400" />

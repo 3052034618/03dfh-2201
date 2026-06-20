@@ -70,6 +70,7 @@ export const ReviewPage = () => {
   };
 
   const getTargetLabel = (targetId: string) => {
+    if (targetId === 'none') return '未处理';
     const target = DISPATCH_TARGETS.find((t) => t.id === targetId);
     return target?.label || targetId;
   };
@@ -240,7 +241,9 @@ export const ReviewPage = () => {
       <motion.div
         variants={itemVariants}
         className={`rounded-xl overflow-hidden border-2 transition-all ${
-          action.isCorrect
+          action.isTimeout
+            ? 'border-orange-500/30 bg-orange-500/5'
+            : action.isCorrect
             ? 'border-green-500/30 bg-green-500/5'
             : 'border-red-500/30 bg-red-500/5'
         }`}
@@ -253,10 +256,16 @@ export const ReviewPage = () => {
             <div className="flex items-center gap-3">
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                  action.isCorrect ? 'bg-green-500/20' : 'bg-red-500/20'
+                  action.isTimeout
+                    ? 'bg-orange-500/20'
+                    : action.isCorrect
+                    ? 'bg-green-500/20'
+                    : 'bg-red-500/20'
                 }`}
               >
-                {action.isCorrect ? (
+                {action.isTimeout ? (
+                  <Clock size={18} className="text-orange-400" />
+                ) : action.isCorrect ? (
                   <CheckCircle size={18} className="text-green-400" />
                 ) : (
                   <XCircle size={18} className="text-red-400" />
@@ -297,6 +306,29 @@ export const ReviewPage = () => {
               className="overflow-hidden"
             >
               <div className="px-4 pb-4 border-t border-slate-700/50 pt-4">
+                {action.isTimeout ? (
+                  <div className="mb-4">
+                    <div className="bg-orange-500/10 border border-orange-500/30 rounded-lg p-4">
+                      <div className="flex items-start gap-3">
+                        <Clock size={20} className="text-orange-400 mt-0.5 flex-shrink-0" />
+                        <div>
+                          <div className="text-orange-400 font-medium mb-1">
+                            超时未处理
+                          </div>
+                          <p className="text-slate-300 text-sm">
+                            该异常在规定时间内未进行派单处置，已自动标记为未处理。
+                          </p>
+                          <div className="mt-3 text-sm text-slate-400">
+                            正确处置：{getTargetLabel(anomaly.correctAction.primaryTarget)}
+                            {anomaly.correctAction.requireReview
+                              ? ` + ${getReviewLabel(anomaly.correctAction.reviewType)}`
+                              : ''}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                 <div className="grid md:grid-cols-2 gap-4 mb-4">
                   <div className="bg-slate-800/50 rounded-lg p-3">
                     <div className="text-xs text-slate-400 mb-2 flex items-center gap-1">
@@ -330,6 +362,7 @@ export const ReviewPage = () => {
                     </div>
                   </div>
                 </div>
+                )}
 
                 <div className="grid md:grid-cols-3 gap-3 mb-4">
                   <div className="bg-blue-500/10 rounded-lg p-3 text-center">
@@ -514,11 +547,12 @@ export const ReviewPage = () => {
                 <div className="grid grid-cols-2 gap-3">
                   {DISPATCH_TARGETS.map((target) => {
                     const count = playerActions.filter(
-                      (a) => a.selectedTarget === target.id
+                      (a) => a.selectedTarget === target.id && !a.isTimeout
                     ).length;
                     const correctCount = playerActions.filter(
                       (a) =>
                         a.selectedTarget === target.id &&
+                        !a.isTimeout &&
                         getAnomalyById(a.anomalyId)?.correctAction.primaryTarget ===
                           target.id
                     ).length;
@@ -535,6 +569,14 @@ export const ReviewPage = () => {
                       </div>
                     );
                   })}
+                  {playerActions.some((a) => a.isTimeout) && (
+                    <div className="bg-slate-900/50 rounded-lg p-3 flex items-center justify-between border border-orange-500/30">
+                      <span className="text-orange-400 text-sm">超时未处理</span>
+                      <span className="text-orange-400 font-mono">
+                        {playerActions.filter((a) => a.isTimeout).length}次
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
