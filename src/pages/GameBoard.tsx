@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, CheckCircle, XCircle, Home, Eye } from 'lucide-react';
+import { Clock, CheckCircle, XCircle, Home, Eye, AlertTriangle, Thermometer, MapPin, Package } from 'lucide-react';
 import { useGameStore } from '@/store/gameStore';
 import { getCaseById } from '@/data/cases';
 import { AnomalyCard } from '@/components/cards/AnomalyCard';
@@ -10,10 +10,13 @@ import { LocationPanel } from '@/components/panels/LocationPanel';
 import { CargoPanel } from '@/components/panels/CargoPanel';
 import { DispatchPanel } from '@/components/panels/DispatchPanel';
 import { FeedbackOverlay } from '@/components/FeedbackOverlay';
+import { RiskHintPanel } from '@/components/panels/RiskHintPanel';
 import {
   DispatchTarget,
   ReviewType,
   URGENCY_LABELS,
+  Anomaly,
+  RiskHint,
 } from '@/types';
 
 export const GameBoard = () => {
@@ -37,12 +40,93 @@ export const GameBoard = () => {
     selectAnomaly,
     updateAnomalyTimer,
     processAnomaly,
+    processTimeout,
     clearFeedback,
     setElapsedTime,
+    recordTimelineEvent,
   } = useGameStore();
 
   const [detailsViewed, setDetailsViewed] = useState(false);
   const viewedDetails = useRef<Set<string>>(new Set());
+  const [riskHints, setRiskHints] = useState<RiskHint[]>([]);
+
+  const generateRiskHints = (anomaly: Anomaly): RiskHint[] => {
+    const hints: RiskHint[] = [];
+    const { temperatureData, locationData, cargoInfo, urgency } = anomaly;
+
+    if (urgency === 'high') {
+      hints.push({
+        id: 'urgency-high',
+        category: '紧急程度',
+        hint: '此异常标记为高危，请优先处理，超时可能导致货品报废',
+        icon: 'alert',
+        severity: 'danger',
+      });
+    }
+
+    const tempDiff = temperatureData.currentTemp - temperatureData.threshold;
+    if (tempDiff > 0) {
+      hints.push({
+        id: 'temp-high',
+        category: '温度分析',
+        hint: `当前温度 ${temperatureData.currentTemp}℃ 已超过阈值 ${temperatureData.threshold}℃，请关注温度趋势`,
+        icon: 'thermometer',
+        severity: tempDiff > 2 ? 'danger' : 'warning',
+      });
+    }
+
+    if (temperatureData.trend === 'rising') {
+      hints.push({
+        id: 'temp-rising',
+        category: '温度分析',
+        hint: '温度呈上升趋势，请关注冷机运行状态是否正常',
+        icon: 'thermometer',
+        severity: 'warning',
+      });
+    }
+
+    if (locationData.routeDeviation > 0) {
+      hints.push({
+        id: 'route-deviation',
+        category: '位置分析',
+        hint: `线路偏离 ${locationData.routeDeviation} 公里，可能影响到货时效`,
+        icon: 'map',
+        severity: locationData.routeDeviation > 5 ? 'danger' : 'warning',
+      });
+    }
+
+    if (cargoInfo.grade === 'A') {
+      hints.push({
+        id: 'cargo-grade',
+        category: '货品分析',
+        hint: 'A 级高价值货品，处置不当可能造成重大经济损失',
+        icon: 'package',
+        severity: 'danger',
+      });
+    }
+
+    if (cargoInfo.grade === 'B') {
+      hints.push({
+        id: 'cargo-grade-b',
+        category: '货品分析',
+        hint: 'B 级货品，需要按标准流程处置并考虑复核',
+        icon: 'package',
+        severity: 'warning',
+      });
+    }
+
+    if (temperatureData.duration > 5) {
+      hints.push({
+        id: 'duration-long',
+        category: '时间分析',
+        hint: `异常已持续 ${temperatureData.duration} 分钟，请评估对货品的影响`,
+        icon: 'clock',
+        severity: 'warning',
+      });
+    }
+
+    return hints;
+  };
 
   useEffect(() => {
     if (!caseId) return;
@@ -105,7 +189,7 @@ export const GameBoard = () => {
         updateAnomalyTimer(anomaly.id, newTime);
 
         if (newTime <= 0) {
-          processAnomaly(anomaly.id, 'driver', false, undefined, false);
+          processTimeout(anomaly.id);
         }
       });
     }, 100);
@@ -123,12 +207,16 @@ export const GameBoard = () => {
   const handleSelectAnomaly = (anomaly: typeof activeAnomalies[0]) => {
     selectAnomaly(anomaly);
     setDetailsViewed(false);
+    setRiskHints(generateRiskHints(anomaly));
   };
 
   const handleViewDetails = () => {
     setDetailsViewed(true);
     if (selectedAnomaly) {
       viewedDetails.current.add(selectedAnomaly.id);
+      recordTimelineEvent('details_viewed', selectedAnomaly.id, {
+        viewed: ['temperature', 'location', 'cargo'],
+      });
     }
   };
 
@@ -204,9 +292,9 @@ export const GameBoard = () => {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-6">
-        <div className="grid grid-cols-12 gap-6">
-          <div className="col-span-12 lg:col-span-4 space-y-4 max-h-[calc(100vh-180px)] overflow-y-auto pr-2">
+      <main className="max-w-[1600px] mx-auto px-4 py-6">
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 xl:col-span-3 space-y-4 max-h-[calc(100vh-180px)] overflow-y-auto pr-2">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold">异常队列</h2>
               <span className="text-xs text-slate-400">
@@ -234,7 +322,7 @@ export const GameBoard = () => {
             )}
           </div>
 
-          <div className="col-span-12 lg:col-span-5 space-y-4">
+          <div className="col-span-12 xl:col-span-5 space-y-4">
             {selectedAnomaly ? (
               <>
                 <div className="bg-slate-800/50 rounded-xl p-4 mb-4">
@@ -248,13 +336,13 @@ export const GameBoard = () => {
                       </p>
                     </div>
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-medium bg-${
-                      selectedAnomaly.urgency === 'high'
-                        ? 'red'
-                        : selectedAnomaly.urgency === 'medium'
-                        ? 'yellow'
-                        : 'green'
-                    }-500 text-white`}
+                      className={`px-3 py-1 rounded-full text-xs font-medium text-white ${
+                        selectedAnomaly.urgency === 'high'
+                          ? 'bg-red-500'
+                          : selectedAnomaly.urgency === 'medium'
+                          ? 'bg-yellow-500'
+                          : 'bg-green-500'
+                      }`}
                     >
                       {URGENCY_LABELS[selectedAnomaly.urgency]}
                     </span>
@@ -294,19 +382,32 @@ export const GameBoard = () => {
             )}
           </div>
 
-          <div className="col-span-12 lg:col-span-3">
-            <DispatchPanel
-              onSubmit={handleDispatch}
-              disabled={!selectedAnomaly || !detailsViewed}
-            />
+          <div className="col-span-12 xl:col-span-2 space-y-4">
+            {selectedAnomaly && detailsViewed && (
+              <RiskHintPanel hints={riskHints} />
+            )}
 
             {selectedAnomaly && !detailsViewed && (
-              <div className="mt-4 bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4">
+              <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4">
                 <p className="text-yellow-400 text-sm">
                   ⚠️ 请先查看温度曲线、车辆位置和货品等级后再进行派单决策
                 </p>
               </div>
             )}
+
+            {!selectedAnomaly && (
+              <div className="bg-slate-800/30 rounded-xl p-6 text-center">
+                <AlertTriangle size={32} className="mx-auto mb-3 text-slate-500" />
+                <p className="text-slate-500 text-sm">选择异常卡片后查看风险提示</p>
+              </div>
+            )}
+          </div>
+
+          <div className="col-span-12 xl:col-span-2">
+            <DispatchPanel
+              onSubmit={handleDispatch}
+              disabled={!selectedAnomaly || !detailsViewed}
+            />
           </div>
         </div>
       </main>

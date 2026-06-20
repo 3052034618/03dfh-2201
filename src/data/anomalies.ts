@@ -36,6 +36,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'medium',
     timeLimit: 45,
     displayDelay: 0,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 6.2,
       threshold: 5,
@@ -83,6 +84,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 30,
     displayDelay: 12,
+    category: 'equipment',
     temperatureData: {
       currentTemp: -18.2,
       threshold: -18,
@@ -130,6 +132,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'medium',
     timeLimit: 40,
     displayDelay: 25,
+    category: 'location',
     temperatureData: {
       currentTemp: -20.1,
       threshold: -18,
@@ -177,6 +180,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'low',
     timeLimit: 60,
     displayDelay: 40,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 5.8,
       threshold: 6,
@@ -223,6 +227,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 20,
     displayDelay: 55,
+    category: 'equipment',
     temperatureData: {
       currentTemp: 3.2,
       threshold: 8,
@@ -270,6 +275,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 25,
     displayDelay: 0,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 8.3,
       threshold: 8,
@@ -317,6 +323,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 20,
     displayDelay: 18,
+    category: 'equipment',
     temperatureData: {
       currentTemp: 4.5,
       threshold: 8,
@@ -364,6 +371,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'medium',
     timeLimit: 35,
     displayDelay: 35,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 6.8,
       threshold: 8,
@@ -411,6 +419,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 20,
     displayDelay: 52,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 10.2,
       threshold: 6,
@@ -458,6 +467,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 30,
     displayDelay: 70,
+    category: 'location',
     temperatureData: {
       currentTemp: 4.2,
       threshold: 8,
@@ -505,6 +515,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'medium',
     timeLimit: 40,
     displayDelay: 90,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 7.2,
       threshold: 8,
@@ -552,6 +563,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 25,
     displayDelay: 0,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 7.5,
       threshold: 6,
@@ -599,6 +611,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'medium',
     timeLimit: 35,
     displayDelay: 12,
+    category: 'location',
     temperatureData: {
       currentTemp: -19.5,
       threshold: -18,
@@ -645,6 +658,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 20,
     displayDelay: 25,
+    category: 'equipment',
     temperatureData: {
       currentTemp: 5.8,
       threshold: 4,
@@ -692,6 +706,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'low',
     timeLimit: 50,
     displayDelay: 42,
+    category: 'temperature',
     temperatureData: {
       currentTemp: 7.2,
       threshold: 6,
@@ -738,6 +753,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 25,
     displayDelay: 60,
+    category: 'other',
     temperatureData: {
       currentTemp: 7.2,
       threshold: 8,
@@ -785,6 +801,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 20,
     displayDelay: 78,
+    category: 'equipment',
     temperatureData: {
       currentTemp: -15.2,
       threshold: -18,
@@ -832,6 +849,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'low',
     timeLimit: 60,
     displayDelay: 95,
+    category: 'temperature',
     temperatureData: {
       currentTemp: -16.5,
       threshold: -18,
@@ -878,6 +896,7 @@ export const ANOMALIES: Anomaly[] = [
     urgency: 'high',
     timeLimit: 25,
     displayDelay: 110,
+    category: 'other',
     temperatureData: {
       currentTemp: 2.5,
       threshold: 4,

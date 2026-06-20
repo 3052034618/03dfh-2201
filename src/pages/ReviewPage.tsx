@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -16,22 +16,51 @@ import {
   Award,
   TrendingUp,
   BarChart3,
+  Users,
+  Download,
 } from 'lucide-react';
 import { useGameStore } from '@/store/gameStore';
 import { getAnomalyById } from '@/data/anomalies';
 import { getScoreRating, calculateSingleActionScore } from '@/utils/scoring';
+import { TimelinePlayer } from '@/components/TimelinePlayer';
 import {
   DISPATCH_TARGETS,
   PlayerAction,
   Anomaly,
+  ANOMALY_CATEGORIES,
 } from '@/types';
 
 export const ReviewPage = () => {
   const { caseId } = useParams<{ caseId: string }>();
   const navigate = useNavigate();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
-  const { currentCase, currentScore, anomalies, playerActions, resetGame } = useGameStore();
+  const { 
+    currentCase, 
+    currentScore, 
+    anomalies, 
+    playerActions, 
+    resetGame, 
+    timelineEvents, 
+    startTime,
+    traineeName,
+    teamName,
+    trainingMode,
+    getCurrentTraineeResult,
+    addTraineeResult,
+    traineeResults,
+  } = useGameStore();
+
+  useEffect(() => {
+    if (trainingMode === 'team' && currentScore && !saved) {
+      const result = getCurrentTraineeResult();
+      if (result) {
+        addTraineeResult(result);
+        setSaved(true);
+      }
+    }
+  }, [trainingMode, currentScore, saved, getCurrentTraineeResult, addTraineeResult]);
 
   const handleReplay = () => {
     if (currentCase) {
@@ -510,6 +539,15 @@ export const ReviewPage = () => {
               </div>
             </div>
           </motion.div>
+        </motion.div>
+
+        <motion.div
+          variants={itemVariants}
+          initial="hidden"
+          animate="visible"
+          className="mb-8"
+        >
+          <TimelinePlayer events={timelineEvents} startTime={startTime} />
         </motion.div>
 
         <motion.div

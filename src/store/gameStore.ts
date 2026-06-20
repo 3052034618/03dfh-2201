@@ -7,6 +7,11 @@ import {
   ReviewType,
   GameStatus,
   Score,
+  TimelineEvent,
+  EventType,
+  TrainingMode,
+  TraineeResult,
+  AnomalyCategory,
 } from '@/types';
 import { getAnomaliesByCaseId } from '@/data/anomalies';
 import { checkActionCorrectness, calculateTotalScore } from '@/utils/scoring';
@@ -20,7 +25,9 @@ interface GameStore {
   anomalies: Anomaly[];
   activeAnomalies: AnomalyWithTime[];
   processedAnomalies: string[];
+  timeoutAnomalies: string[];
   playerActions: PlayerAction[];
+  timelineEvents: TimelineEvent[];
   startTime: number;
   elapsedTime: number;
   status: GameStatus;
@@ -32,11 +39,17 @@ interface GameStore {
     isCorrect: boolean;
     show: boolean;
   } | null;
+  trainingMode: TrainingMode;
+  traineeName: string;
+  teamName: string;
+  traineeResults: TraineeResult[];
 
-  startGame: (caseData: Case) => void;
+  startGame: (caseData: Case, mode?: TrainingMode, traineeName?: string, teamName?: string) => void;
   addAnomalyToActive: (anomaly: Anomaly) => void;
   selectAnomaly: (anomaly: Anomaly | null) => void;
   updateAnomalyTimer: (anomalyId: string, timeRemaining: number) => void;
+  recordTimelineEvent: (type: EventType, anomalyId: string, details?: Record<string, unknown>) => void;
+  processTimeout: (anomalyId: string) => void;
   processAnomaly: (
     anomalyId: string,
     selectedTarget: DispatchTarget,
@@ -51,14 +64,21 @@ interface GameStore {
   finishGame: () => void;
   resetGame: () => void;
   getTotalScore: () => Score | null;
+  getCurrentTraineeResult: () => TraineeResult | null;
+  addTraineeResult: (result: TraineeResult) => void;
+  clearTraineeResults: () => void;
 }
+
+const generateId = () => Math.random().toString(36).substring(2, 11);
 
 export const useGameStore = create<GameStore>((set, get) => ({
   currentCase: null,
   anomalies: [],
   activeAnomalies: [],
   processedAnomalies: [],
+  timeoutAnomalies: [],
   playerActions: [],
+  timelineEvents: [],
   startTime: 0,
   elapsedTime: 0,
   status: 'idle',
@@ -66,15 +86,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
   currentScore: null,
   anomalyTimers: {},
   feedbackState: null,
+  trainingMode: 'solo',
+  traineeName: '',
+  teamName: '',
+  traineeResults: [],
 
-  startGame: (caseData: Case) => {
+  startGame: (caseData, mode = 'solo', traineeName = '', teamName = '') => {
     const anomalies = getAnomaliesByCaseId(caseData.id);
     set({
       currentCase: caseData,
       anomalies,
       activeAnomalies: [],
       processedAnomalies: [],
+      timeoutAnomalies: [],
       playerActions: [],
+      timelineEvents: [],
       startTime: Date.now(),
       elapsedTime: 0,
       status: 'playing',
@@ -82,23 +108,35 @@ export const useGameStore = create<GameStore>((set, get) => ({
       currentScore: null,
       anomalyTimers: {},
       feedbackState: null,
+      trainingMode: mode,
+      traineeName,
+      teamName,
     });
   },
 
   addAnomalyToActive: (anomaly) => {
     const state = get();
     const exists = state.activeAnomalies.some((a) => a.id === anomaly.id);
-    if (!exists) {
+    const alreadyProcessed = state.processedAnomalies.includes(anomaly.id);
+    const alreadyTimedOut = state.timeoutAnomalies.includes(anomaly.id);
+    
+    if (!exists && !alreadyProcessed && !alreadyTimedOut) {
+      const receivedAt = Date.now();
       set((state) => ({
         activeAnomalies: [
           ...state.activeAnomalies,
-          { ...anomaly, receivedAt: Date.now() },
+          { ...anomaly, receivedAt },
         ],
         anomalyTimers: {
           ...state.anomalyTimers,
           [anomaly.id]: anomaly.timeLimit,
         },
       }));
+      
+      get().recordTimelineEvent('anomaly_received', anomaly.id, {
+        urgency: anomaly.urgency,
+        timeLimit: anomaly.timeLimit,
+      });
     }
   },
 
@@ -115,6 +153,86 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }));
   },
 
+  recordTimelineEvent: (type, anomalyId, details) => {
+    const state = get();
+    const anomaly = state.anomalies.find((a) => a.id === anomalyId);
+    if (!anomaly) return;
+
+    const event: TimelineEvent = {
+      id: generateId(),
+      type,
+      anomalyId,
+      anomalyTitle: anomaly.title,
+      timestamp: Date.now(),
+      relativeTime: (Date.now() - state.startTime) / 1000,
+      description: '',
+      details,
+    };
+
+    switch (type) {
+      case 'anomaly_received':
+        event.description = `收到异常: ${anomaly.title}`;
+        break;
+      case 'details_viewed':
+        event.description = `查看详情: ${anomaly.title}`;
+        break;
+      case 'dispatch_selected':
+        event.description = `选择派单对象: ${details?.target as string}`;
+        break;
+      case 'review_added':
+        event.description = `追加${details?.reviewType as string}复核`;
+        break;
+      case 'action_submitted':
+        event.description = `提交决策: ${details?.target as string}`;
+        break;
+      case 'timeout':
+        event.description = `超时未处理: ${anomaly.title}`;
+        break;
+      case 'game_finished':
+        event.description = '演练结束';
+        break;
+    }
+
+    set((state) => ({
+      timelineEvents: [...state.timelineEvents, event],
+    }));
+  },
+
+  processTimeout: (anomalyId) => {
+    const state = get();
+    const alreadyProcessed = state.processedAnomalies.includes(anomalyId);
+    const alreadyTimedOut = state.timeoutAnomalies.includes(anomalyId);
+    
+    if (alreadyProcessed || alreadyTimedOut) return;
+
+    const anomaly = state.anomalies.find((a) => a.id === anomalyId);
+    if (!anomaly) return;
+
+    const action: PlayerAction = {
+      anomalyId,
+      selectedTarget: 'driver',
+      addedReview: false,
+      reviewType: undefined,
+      responseTime: anomaly.timeLimit,
+      isCorrect: false,
+      timestamp: Date.now(),
+      detailsViewed: false,
+      isTimeout: true,
+    };
+
+    set((state) => ({
+      playerActions: [...state.playerActions, action],
+      processedAnomalies: [...state.processedAnomalies, anomalyId],
+      timeoutAnomalies: [...state.timeoutAnomalies, anomalyId],
+    }));
+
+    get().recordTimelineEvent('timeout', anomalyId, {
+      timeLimit: anomaly.timeLimit,
+    });
+
+    get().removeAnomalyFromActive(anomalyId);
+  },
+
   processAnomaly: (
     anomalyId,
     selectedTarget,
@@ -125,6 +243,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = get();
     const anomaly = state.anomalies.find((a) => a.id === anomalyId);
     if (!anomaly) return;
+
+    if (state.processedAnomalies.includes(anomalyId)) return;
 
     const activeAnomaly = state.activeAnomalies.find((a) => a.id === anomalyId);
     const responseTime = activeAnomaly
@@ -147,7 +267,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       isCorrect,
       timestamp: Date.now(),
       detailsViewed,
+      isTimeout: false,
     };
+
+    get().recordTimelineEvent('action_submitted', anomalyId, {
+      target: selectedTarget,
+      addedReview,
+      reviewType,
+      isCorrect,
+    });
 
     set((state) => ({
       playerActions: [...state.playerActions, action],
@@ -168,14 +296,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   clearFeedback: () => {
+    const state = get();
+    const anomalyId = state.feedbackState?.anomalyId;
+    
     set((state) => ({
       feedbackState: state.feedbackState
         ? { ...state.feedbackState, show: false }
         : null,
     }));
-    const state = get();
-    if (state.feedbackState) {
-      get().removeAnomalyFromActive(state.feedbackState.anomalyId);
+    
+    if (anomalyId) {
+      get().removeAnomalyFromActive(anomalyId);
     }
   },
 
@@ -188,11 +319,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     setTimeout(() => {
       const state = get();
-      if (
-        state.status === 'playing' &&
-        state.processedAnomalies.length === state.anomalies.length &&
-        state.activeAnomalies.length === 0
-      ) {
+      const allProcessed = state.processedAnomalies.length === state.anomalies.length;
+      const noActive = state.activeAnomalies.length === 0;
+      
+      if (state.status === 'playing' && allProcessed && noActive) {
         get().finishGame();
       }
     }, 100);
@@ -205,6 +335,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   finishGame: () => {
     const state = get();
     const score = calculateTotalScore(state.playerActions, state.anomalies);
+    
+    get().recordTimelineEvent('game_finished', state.anomalies[0]?.id || 'none', {
+      totalScore: score.totalScore,
+      accuracy: score.correctCount / score.totalCount,
+    });
+
     set({
       status: 'finished',
       currentScore: score,
@@ -217,7 +353,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       anomalies: [],
       activeAnomalies: [],
       processedAnomalies: [],
+      timeoutAnomalies: [],
       playerActions: [],
+      timelineEvents: [],
       startTime: 0,
       elapsedTime: 0,
       status: 'idle',
@@ -225,6 +363,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       currentScore: null,
       anomalyTimers: {},
       feedbackState: null,
+      traineeName: '',
     });
   },
 
@@ -232,5 +371,40 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = get();
     if (state.playerActions.length === 0) return null;
     return calculateTotalScore(state.playerActions, state.anomalies);
+  },
+
+  getCurrentTraineeResult: () => {
+    const state = get();
+    if (!state.currentScore || !state.currentCase) return null;
+
+    const errorCategories = state.playerActions
+      .filter((a) => !a.isCorrect)
+      .map((a) => {
+        const anomaly = state.anomalies.find((an) => an.id === a.anomalyId);
+        return anomaly?.category;
+      })
+      .filter(Boolean) as AnomalyCategory[];
+
+    return {
+      id: generateId(),
+      name: state.traineeName || '匿名学员',
+      teamName: state.teamName || undefined,
+      score: state.currentScore,
+      accuracyRate: state.currentScore.correctCount / state.currentScore.totalCount,
+      avgResponseTime: state.currentScore.actions.reduce((sum, a) => sum + a.responseTime, 0) / state.currentScore.actions.length,
+      errorCategories: [...new Set(errorCategories)],
+      caseId: state.currentCase.id,
+      completedAt: Date.now(),
+    };
+  },
+
+  addTraineeResult: (result) => {
+    set((state) => ({
+      traineeResults: [...state.traineeResults, result],
+    }));
+  },
+
+  clearTraineeResults: () => {
+    set({ traineeResults: [] });
   },
 }));
